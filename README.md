@@ -9,6 +9,8 @@
 后台 `ddns_add` 接口的 `password` 字段被原样写入 uci，随后由 root 身份的 DDNS updater 拼接到 `curl` 命令行中。拼接位置位于单引号内部，注入一个 `'` 即可闭合引号，使后续字节成为 curl 自身的参数，形成 root 权限下的任意文件写。写入 `/etc/crontabs/root` 后重启，可获得持久化的 root shell。
 
 ---
+建议BE6500Pro优先使用 https://github.com/m1racle1217/miwifi-ssh-unlock 这个方案获取SSH, 仅在链 B被修复的情况下, 考虑使用本仓库内容
+---
 
 ## 概述
 

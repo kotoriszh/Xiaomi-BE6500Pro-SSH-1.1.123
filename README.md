@@ -92,6 +92,27 @@ id                            # 期望 uid=0(root)
 运行时另有一项前置条件：`/etc/config/ddns` 的 `upd_privateip` 必须为 `1`（出厂默认）。
 该项缺失时，`send_update()` 判定 WAN 为私网地址并返回 127，更新脚本不会被执行。
 
+## 解锁后的清理与长期运维建议
+
+本仓库脚本仅负责获取初始 root SSH 权限，**不建议直接将初始注入的 crontab 作为长期固化方案使用**。成功通过 SSH 登录路由器后，建议按以下方向自行完成收尾与加固：
+
+1. **立即清理临时残留，避免持续写入闪存**
+   - 删掉触发时写入的 DDNS 配置段，避免后台服务持续向宿主机发起连接。
+   - **务必移除 `/etc/crontabs/root` 中每分钟执行 `passwd root` 的定时任务**：`/etc/shadow` 软链指向 `/data/etc/shadow`（UBIFS 闪存持久分区），root 密码写入一次重启即生效，持续每分钟改写会无意义损耗闪存寿命。
+   - 本脚本执行时会覆盖原 `/etc/crontabs/root`（出厂约 14 条系统定时任务），如需保留系统原有巡检与维护任务，请在清理时一并恢复。
+
+2. **切换为更干净的开机持久化机制**
+   - 建议使用 OpenWrt 标准的 `fw3 include`（在 `firewall` 配置中注册自定义持久化脚本）替代每分钟 cron 轮询，仅在开机或防火墙重载时幂等拉起一次 SSH，并将主机密钥保留在 `/data` 分区以防重启后指纹变更。
+   - 如需还原官方状态，删除自定义的 `firewall` include、持久化目录并恢复原厂 crontab / `nvram` 配置即可。
+
+3. **客户端兼容与安全加固**
+   - 原厂内置的 `dropbear` 版本较老，仅支持 `ssh-rsa`；在 OpenSSH 8.8+（macOS / Windows 11 / 现代 Linux）上直连可能会报算法不协商，需在客户端显式指定 `HostKeyAlgorithms=+ssh-rsa` 与 `PubkeyAcceptedAlgorithms=+ssh-rsa`。
+   - 长期使用更推荐自行部署静态编译的现代 `dropbear`（支持 Ed25519、仅公钥认证并禁用口令登录），无需改动原厂 `/etc/init.d/dropbear` 或开启 `telnet`。
+   - **安全红线**：不要随意擦写 `mtd` / bootloader，不要把关键持久化脚本放在 `/data/other`，并避免破坏 BE6500 Pro 自带的米家中枢（`miot_central`）相关服务。
+
+4. **关闭固件自动升级（OTA）**
+   - 官方固件自动更新会重置系统环境且可能修补解锁入口。建议同步关闭 `otapred` / `xiaoqiang` 中的自动更新开关、注释 crontab 中的 `otapredownload` 定时任务，并在米家 App 中关闭自动升级。
+
 ## 文档
 
 - [docs/writeup.md](docs/writeup.md)：根因、过滤绕过、手工复现、注入点枚举、可写路径、错误码、修复建议、自查方法
